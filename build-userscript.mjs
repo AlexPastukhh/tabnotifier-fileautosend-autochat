@@ -22,6 +22,7 @@ const sourceFiles = [
   'src/task-intents.js',
   'src/user-message-archive.js',
   'src/observatory-dispatch.js',
+  'src/effective-work-autochat.js',
   'src/textbox-behaviors.js',
   'src/textbox-module-profiles.js',
   'src/textbox-settings-ui.js',

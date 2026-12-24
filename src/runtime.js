@@ -118,6 +118,13 @@
         !deps.composerHasUploadBusyEvidence?.(context.container || context.composer),
       report: () => scheduleUi()
     }) || null;
+    const effectiveWorkAutoChat = deps.createEffectiveWorkAutoChat?.({
+      queue: queuedPromptController,
+      request: typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null,
+      isGenerating: deps.isGenerating,
+      findComposerContext: deps.findComposerContext,
+      report: () => scheduleUi()
+    }) || null;
     textboxProfileManager?.requestCatalog();
     uploadUi = deps.createUploadButtonUi({ tabState, uploadController,
       queuedPromptController, delayedSendController, persistentMessageController,
@@ -263,6 +270,7 @@
       if (tickCount % 8 === 0) {
         observerBridge?.check(); taskIntentMonitor?.check(); taskActivityMonitor?.check(); userMessageArchiveMonitor?.check();
         sessionDispatchMonitor?.check();
+        effectiveWorkAutoChat?.check();
       }
       if (!document.hidden && tickCount % 6 === 0) scheduleUi();
     }, deps.SETTINGS.checkIntervalMs);
@@ -290,6 +298,7 @@
     taskActivityMonitor?.check();
     userMessageArchiveMonitor?.check();
     sessionDispatchMonitor?.check();
+    effectiveWorkAutoChat?.check();
     scheduleUi();
     console.info(`[ChatGPT notifier] v${deps.SCRIPT_VERSION} запущен. Перетаскиваемые кнопки: ◷ — чекпоинт по таймеру, + — очередь/отложенные, ⇧ — автоотправка файлов.`);
 
@@ -307,6 +316,7 @@
       taskIntentMonitor,
       userMessageArchiveMonitor,
       sessionDispatchMonitor,
+      effectiveWorkAutoChat,
       delayedSendController,
       responseMonitor,
       uploadUi
