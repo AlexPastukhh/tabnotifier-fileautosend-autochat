@@ -15,6 +15,7 @@
     let userMessageArchiveMonitor = null;
     let delayedSendController = null;
     let observerBridge = null;
+    let effectiveWorkAutoChat = null;
 
     function scheduleUi() {
       uploadUi?.schedule();
@@ -44,6 +45,7 @@
         if (!delayedSendController?.isSending?.() && !delayedSendController?.hasDueWork?.()) {
           queuedPromptController?.handleResponseFinished();
         }
+        effectiveWorkAutoChat?.notifyResponseFinished?.();
       }
     });
 
@@ -55,8 +57,16 @@
     uploadController = deps.createUploadAutoSendController({ tabState, isGenerationActive: deps.isGenerating });
     queuedPromptController = deps.createQueuedPromptController({
       onChange: scheduleUi,
-      beforeSendClick: info => persistentMessageController?.beforeSendClick(info) ?? true,
-      onSendResult: info => persistentMessageController?.handleSendResult(info)
+      beforeSendClick: info => {
+        if (info?.source === 'effective-work-autochat' && effectiveWorkAutoChat?.canSendNow?.() === false)
+          return false;
+        return persistentMessageController?.beforeSendClick(info) ?? true;
+      },
+      onSendResult: info => {
+        persistentMessageController?.handleSendResult(info);
+        effectiveWorkAutoChat?.handleQueueResult?.(info);
+      },
+      onSendAttempt: info => effectiveWorkAutoChat?.onSendAttempt?.(info)
     });
     persistentMessageController = deps.createPersistentMessageController?.({
       queue: queuedPromptController, onChange: scheduleUi,
@@ -118,11 +128,18 @@
         !deps.composerHasUploadBusyEvidence?.(context.container || context.composer),
       report: () => scheduleUi()
     }) || null;
-    const effectiveWorkAutoChat = deps.createEffectiveWorkAutoChat?.({
+    effectiveWorkAutoChat = deps.createEffectiveWorkAutoChat?.({
       queue: queuedPromptController,
       request: typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null,
+      getConversationId: () => deps.currentChatId?.() || '',
       isGenerating: deps.isGenerating,
       findComposerContext: deps.findComposerContext,
+      canExecute: context => !uploadController.isArmed() &&
+        !uploadController.isConfirmingSend() &&
+        !delayedSendController?.isSending?.() &&
+        !delayedSendController?.isCheckpointActive?.() &&
+        !queuedPromptController?.hasQueued?.() &&
+        !deps.composerHasUploadBusyEvidence?.(context.container || context.composer),
       report: () => scheduleUi()
     }) || null;
     textboxProfileManager?.requestCatalog();
@@ -267,10 +284,10 @@
       delayedSendController?.check();
       queuedPromptController.attemptSend();
       tickCount += 1;
+      effectiveWorkAutoChat?.check();
       if (tickCount % 8 === 0) {
         observerBridge?.check(); taskIntentMonitor?.check(); taskActivityMonitor?.check(); userMessageArchiveMonitor?.check();
         sessionDispatchMonitor?.check();
-        effectiveWorkAutoChat?.check();
       }
       if (!document.hidden && tickCount % 6 === 0) scheduleUi();
     }, deps.SETTINGS.checkIntervalMs);
@@ -307,6 +324,7 @@
         clearInterval(interval);
         uiObserver.disconnect();
         taskIntentMonitor?.dispose();
+        effectiveWorkAutoChat?.dispose?.();
       },
       tabState,
       uploadController,

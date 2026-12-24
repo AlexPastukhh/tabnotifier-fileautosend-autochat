@@ -6,6 +6,29 @@
 Будущие улучшения и технический долг — один
 [BACKLOG-IMPROVEMENTS](docs/BACKLOG-IMPROVEMENTS.md).
 
+## 24.12.2026 — Notifier 5.7.36: Effective Work v2 AutoChat (SOURCE READY)
+
+`src/effective-work-autochat.js` переведён на v2-протокол Dashboard:
+`POST /api/autochat/response-finished` с `conversation_id` и одноразовым
+`completion_id`, polling `/api/autochat/poll?conversation_id=...` не чаще
+5 секунд, приём one-shot команды `mode: send` и `POST /api/autochat/ack`.
+Текст отправляется через существующий безопасный Send/queue pipeline Notifier;
+ACK `send_initiated` отправляется только после попытки штатного Send,
+`refused` — при занятом composer/очереди, генерации, истечении срока или
+другой причине; автоматического повтора и дублей нет. Отказ очищает
+autochat-элемент очереди, чтобы он не ушёл позже обычным `auto-after-response`.
+Trigger привязан к подтверждённому завершению ответа в `src/runtime.js`;
+Observatory `send_prepared`, File/upload, delayed и обычная очередь не
+переиспользуются как AutoChat-команда.
+
+Источник и собранный userscript: 5.7.36, основной и версионный
+chatgpt-tab-notifier-5.7.36.user.js совпадают, SHA-256:
+49baa23b0b94890fecaf3dccd1437c14bd9a076ce95a4ae178c89f5c5d33bf9f.
+Целевые Node-тесты AutoChat и соседних модулей: 30 PASS; полный `npm test`:
+285 PASS / 2 FAIL (оба теста требуют отсутствующий соседний checkout
+`obs-planning-docs`), 1 SKIP; `npm run build:check` PASS. Реальный
+Edge/Tampermonkey smoke, Windows Loader и установленная копия НЕ обновлялись.
+
 ## 31.10.2026 — Notifier 5.7.35: закрепление положения панели (SOURCE READY)
 
 При каждом render() старая версия заново читала координаты из localStorage
