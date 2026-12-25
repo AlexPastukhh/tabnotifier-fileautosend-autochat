@@ -217,7 +217,7 @@
     return { confirmed: false, reason: 'waiting' };
   }
 
-  function createQueuedPromptController({ onChange = () => {}, onSendResult = () => {}, beforeSendClick = () => true } = {}) {
+  function createQueuedPromptController({ onChange = () => {}, onSendResult = () => {}, beforeSendClick = () => true, onSendAttempt = () => {} } = {}) {
     let items = [];
     let nextId = 1;
     let pending = null;
@@ -702,6 +702,7 @@
       job.clickedContainer = form;
       job.clickedButton = sendButton;
       sendButton.click();
+      try { onSendAttempt({ source: job.source, itemIds: [...job.itemIds] }); } catch (_) {}
       scheduleRetry(90);
       return true;
     }

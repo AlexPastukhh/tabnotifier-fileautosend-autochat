@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-tab-notifier",
-  "version": "5.7.35",
+  "version": "5.7.36",
   "private": true,
   "scripts": {
     "build": "node build-userscript.mjs",
