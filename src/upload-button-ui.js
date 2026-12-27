@@ -27,7 +27,7 @@
   function createConsecutiveFileHashGuard({ getValue, setValue,
     cryptoSource = globalThis.crypto } = {}) {
     const PREFIX = 'fortis-file-last-sha256-v1-';
-    const CHAT = /^[A-Za-z0-9-]{8,100}$/;
+    const CHAT = /^[A-Za-z0-9~_-]{8,100}$/;
     const SHA = /^[0-9a-f]{64}$/;
     function read(key) {
       const raw = getValue(key, null);

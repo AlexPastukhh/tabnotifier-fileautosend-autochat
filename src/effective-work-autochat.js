@@ -8,7 +8,7 @@
   const ORIGIN = 'http://127.0.0.1:18760';
   const MIN_POLL_MS = 5000;
   const MAX_TEXT_BYTES = 64 * 1024;
-  const CONVERSATION_RE = /^[A-Za-z0-9-]{8,100}$/;
+  const CONVERSATION_RE = /^[A-Za-z0-9~_-]{8,100}$/;
   const COMPLETION_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const COMMAND_ID_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const SEND_SOURCE = 'effective-work-autochat';

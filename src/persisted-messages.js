@@ -17,7 +17,7 @@
   // a discovery index, never a replacement for individually verified originals.
   // Legacy object records remain readable; old unindexed records stay intact.
   const INDEX_PREFIX = 'fortis-local-user-message-index-v1-';
-  const CHAT_RE = /^[A-Za-z0-9-]{8,100}$/;
+  const CHAT_RE = /^[A-Za-z0-9~_-]{8,100}$/;
   const INDEX_KEY_RE = /^fortis-local-user-message-v1-task_[0-9a-f]{32}$/;
 
   function createGMRecordStorage({ getValue, setValue, listValues } = {}) {
@@ -123,7 +123,7 @@
       if ((repoContext?.origin === 'http://127.0.0.1:18754' ||
            repoContext?.origin === 'http://127.0.0.1:18755') &&
           /^rs_[0-9a-f]{32}$/.test(repoContext.reporting_session_id || '') &&
-          /^[A-Za-z0-9-]{8,100}$/.test(repoContext.conversation_id || '')) {
+          /^[A-Za-z0-9~_-]{8,100}$/.test(repoContext.conversation_id || '')) {
         const command = 'python3 /workspace/repos/tunnel/observatory/v1/repo_task.py';
         const args = ' --session ' + repoContext.reporting_session_id +
           ' --chat-id ' + repoContext.conversation_id + ' --task ' + taskId;

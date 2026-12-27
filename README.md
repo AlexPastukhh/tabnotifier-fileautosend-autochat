@@ -1,6 +1,25 @@
 # ChatGPT Tab Notifier / File Auto-Send / Prompt Queue
 
-Общие Fortis workflow и правила документации —
+## 28.12.2026 — Notifier 5.7.37: ChatGPT Dot chat support (SOURCE READY)
+
+Добавлена совместимость с чатами ChatGPT Dot (`https://chatgpt.com/dots/<id>`):
+`currentChatId`/`currentChat` распознают путь `/dots/<id>` наряду с `/c/<id>`,
+conversation-id regex (`effective-work-autochat`, `upload-button-ui`,
+`persisted-messages`) допускают символ `~`/`_` в Dot id; в
+`chatgpt-dom.js` контейнер композера теперь находится и по send-кнопке с
+`aria-label*="Send"/"Отправить"` (у Dot кнопка «Отправить» без
+`data-testid`); существующие ProseMirror composer-селекторы уже подходят.
+Добавлены тесты `dot-interface.test.mjs` и обновлён AutoChat id-тест.
+
+Источник и собранный userscript: 5.7.37, основной и версионный
+`chatgpt-tab-notifier-5.7.37.user.js` совпадают, SHA-256:
+`5f1566a38fe8ddf6d658c8f215ec5c344d0e83367d7c5eb7e9f83168d0efe107`.
+Node tests: 287 PASS / 2 FAIL (те же два теста требуют отсутствующий соседний
+checkout `obs-planning-docs`) / 1 SKIP; `npm run build:check` PASS.
+Реальный Edge/Tampermonkey smoke на Dot, обновление Windows Loader и
+установленной копии НЕ выполнялись — owner-run после установки/обновления.
+
+## 24.12.2026 — Notifier 5.7.36: Effective Work v2 AutoChat (SOURCE READY)
 [главный реестр](https://github.com/AlexPastukhh/fortis-container/blob/main/docs/use-cases/README.md),
 с обязательным полным чтением UC-CONT-002/003; остальные сценарии — по задаче.
 Будущие улучшения и технический долг — один
