@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT — значки вкладок, загрузка файлов и уведомления
 // @namespace    local.chatgpt.tab-notifier
-// @version      5.7.36
+// @version      5.7.37
 // @description  Статусы вкладки + автоотправка файлов + очередь сообщений + отложенная отправка + перетаскиваемые кнопки
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
@@ -27,7 +27,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const SCRIPT_VERSION = '5.7.36';
+  const SCRIPT_VERSION = '5.7.37';
 
   const SETTINGS = Object.freeze({
     desktopNotificationEnabled: true,
@@ -320,6 +320,9 @@
     'button[data-testid="send-button"]',
     'button[data-testid="composer-plus-btn"]',
     'button[data-testid*="composer-plus" i]',
+    'button[aria-label*="Send prompt" i]',
+    'button[aria-label*="Send" i]',
+    'button[aria-label*="Отправить" i]',
     'input#upload-files[type="file"]',
     'input#upload-photos[type="file"]'
   ].join(',');
@@ -685,8 +688,12 @@
     function currentChat() {
       try {
         const url = new URL(location.href);
-        if (!['https://chatgpt.com', 'https://chat.openai.com'].includes(url.origin)) return '';
-        return url.pathname.match(/^\/c\/([A-Za-z0-9-]{8,100})\/?$/)?.[1] || '';
+        if (!['https://chatgpt.com', 'https://www.chatgpt.com', 'https://chat.openai.com'].includes(url.origin)) return '';
+        const chat = url.pathname.match(/^\/c\/([A-Za-z0-9-]{8,100})\/?$/)?.[1];
+        if (chat) return chat;
+        const dot = url.pathname.match(/^\/dots\/([A-Za-z0-9~_-]{8,100})\/?$/)?.[1];
+        if (dot && ['https://chatgpt.com', 'https://www.chatgpt.com'].includes(url.origin)) return dot;
+        return '';
       } catch (_) { return ''; }
     }
     function initializeFromStorage() {
@@ -2973,7 +2980,7 @@
   // a discovery index, never a replacement for individually verified originals.
   // Legacy object records remain readable; old unindexed records stay intact.
   const INDEX_PREFIX = 'fortis-local-user-message-index-v1-';
-  const CHAT_RE = /^[A-Za-z0-9-]{8,100}$/;
+  const CHAT_RE = /^[A-Za-z0-9~_-]{8,100}$/;
   const INDEX_KEY_RE = /^fortis-local-user-message-v1-task_[0-9a-f]{32}$/;
 
   function createGMRecordStorage({ getValue, setValue, listValues } = {}) {
@@ -3079,7 +3086,7 @@
       if ((repoContext?.origin === 'http://127.0.0.1:18754' ||
            repoContext?.origin === 'http://127.0.0.1:18755') &&
           /^rs_[0-9a-f]{32}$/.test(repoContext.reporting_session_id || '') &&
-          /^[A-Za-z0-9-]{8,100}$/.test(repoContext.conversation_id || '')) {
+          /^[A-Za-z0-9~_-]{8,100}$/.test(repoContext.conversation_id || '')) {
         const command = 'python3 /workspace/repos/tunnel/observatory/v1/repo_task.py';
         const args = ' --session ' + repoContext.reporting_session_id +
           ' --chat-id ' + repoContext.conversation_id + ' --task ' + taskId;
@@ -4147,7 +4154,7 @@
   const ORIGIN = 'http://127.0.0.1:18760';
   const MIN_POLL_MS = 5000;
   const MAX_TEXT_BYTES = 64 * 1024;
-  const CONVERSATION_RE = /^[A-Za-z0-9-]{8,100}$/;
+  const CONVERSATION_RE = /^[A-Za-z0-9~_-]{8,100}$/;
   const COMPLETION_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const COMMAND_ID_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const SEND_SOURCE = 'effective-work-autochat';
@@ -4972,7 +4979,7 @@
   function createConsecutiveFileHashGuard({ getValue, setValue,
     cryptoSource = globalThis.crypto } = {}) {
     const PREFIX = 'fortis-file-last-sha256-v1-';
-    const CHAT = /^[A-Za-z0-9-]{8,100}$/;
+    const CHAT = /^[A-Za-z0-9~_-]{8,100}$/;
     const SHA = /^[0-9a-f]{64}$/;
     function read(key) {
       const raw = getValue(key, null);
@@ -7204,9 +7211,12 @@
   function currentChatId(url = location.href) {
     try {
       const parsed = new URL(url);
-      if (parsed.origin !== 'https://chatgpt.com' && parsed.origin !== 'https://chat.openai.com') return '';
+      if (!['https://chatgpt.com', 'https://www.chatgpt.com', 'https://chat.openai.com'].includes(parsed.origin)) return '';
       const match = parsed.pathname.match(/^\/c\/([A-Za-z0-9-]{8,100})\/?$/);
-      return match ? match[1] : '';
+      if (match) return match[1];
+      const dot = parsed.pathname.match(/^\/dots\/([A-Za-z0-9~_-]{8,100})\/?$/);
+      if (dot && ['https://chatgpt.com', 'https://www.chatgpt.com'].includes(parsed.origin)) return dot[1];
+      return '';
     } catch (_) { return ''; }
   }
 

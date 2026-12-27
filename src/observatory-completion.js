@@ -23,9 +23,12 @@
   function currentChatId(url = location.href) {
     try {
       const parsed = new URL(url);
-      if (parsed.origin !== 'https://chatgpt.com' && parsed.origin !== 'https://chat.openai.com') return '';
+      if (!['https://chatgpt.com', 'https://www.chatgpt.com', 'https://chat.openai.com'].includes(parsed.origin)) return '';
       const match = parsed.pathname.match(/^\/c\/([A-Za-z0-9-]{8,100})\/?$/);
-      return match ? match[1] : '';
+      if (match) return match[1];
+      const dot = parsed.pathname.match(/^\/dots\/([A-Za-z0-9~_-]{8,100})\/?$/);
+      if (dot && ['https://chatgpt.com', 'https://www.chatgpt.com'].includes(parsed.origin)) return dot[1];
+      return '';
     } catch (_) { return ''; }
   }
 

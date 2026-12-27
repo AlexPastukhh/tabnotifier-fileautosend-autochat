@@ -17,8 +17,12 @@
     function currentChat() {
       try {
         const url = new URL(location.href);
-        if (!['https://chatgpt.com', 'https://chat.openai.com'].includes(url.origin)) return '';
-        return url.pathname.match(/^\/c\/([A-Za-z0-9-]{8,100})\/?$/)?.[1] || '';
+        if (!['https://chatgpt.com', 'https://www.chatgpt.com', 'https://chat.openai.com'].includes(url.origin)) return '';
+        const chat = url.pathname.match(/^\/c\/([A-Za-z0-9-]{8,100})\/?$/)?.[1];
+        if (chat) return chat;
+        const dot = url.pathname.match(/^\/dots\/([A-Za-z0-9~_-]{8,100})\/?$/)?.[1];
+        if (dot && ['https://chatgpt.com', 'https://www.chatgpt.com'].includes(url.origin)) return dot;
+        return '';
       } catch (_) { return ''; }
     }
     function initializeFromStorage() {

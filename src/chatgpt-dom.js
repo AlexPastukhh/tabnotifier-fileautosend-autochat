@@ -14,6 +14,9 @@
     'button[data-testid="send-button"]',
     'button[data-testid="composer-plus-btn"]',
     'button[data-testid*="composer-plus" i]',
+    'button[aria-label*="Send prompt" i]',
+    'button[aria-label*="Send" i]',
+    'button[aria-label*="Отправить" i]',
     'input#upload-files[type="file"]',
     'input#upload-photos[type="file"]'
   ].join(',');

@@ -86,8 +86,9 @@ function setup({draft = '', busy = false, inserting = false, queued = false,
   };
 }
 
-test('conversation IDs require an exact ChatGPT /c/ identifier shape', () => {
+test('conversation IDs require an exact ChatGPT /c/ or /dots/ identifier shape', () => {
   assert.equal(validConversationId(CHAT), true);
+  assert.equal(validConversationId('dotconversation1234~conv5678abcdef'), true);
   assert.equal(validConversationId('short'), false);
   assert.equal(validConversationId('has/slash'), false);
 });
