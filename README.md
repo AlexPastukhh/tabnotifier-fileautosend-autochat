@@ -1,5 +1,21 @@
 # ChatGPT Tab Notifier / File Auto-Send / Prompt Queue
 
+## 28.12.2026 — Notifier 5.7.38: AutoChat wake insert→Send dwell (SOURCE READY)
+
+AutoChat wake commands (`effective-work-autochat`) now pass
+`minComposerDwellMs: 2000` to the queue pipeline: the command text is inserted
+into the native composer and Send is clicked only after ~2 seconds, with
+ownership/chat checks revalidated before clicking. The queued-prompt controller
+honors opt-in dwell for `effective-work-autochat` up to 5 seconds (other
+sources unchanged). `SEND_TIMEOUT_MS`/`SAFETY_TIMEOUT_MS` raised to 10000/15000
+to cover insertion + dwell + confirmation.
+
+Источник и собранный userscript: 5.7.38, основной и версионный
+`chatgpt-tab-notifier-5.7.38.user.js` совпадают, SHA-256:
+`2b0787cc2ada646a116d81e021d07a9bb85ac05f2fe2e37fa1afcd6c7f763c75`.
+Тесты `effective-work-autochat.test.mjs` и `quick-textbox-dwell.test.mjs`
+PASS; `npm run build:check` PASS.
+
 ## 28.12.2026 — Notifier 5.7.37: ChatGPT Dot chat support (SOURCE READY)
 
 Добавлена совместимость с чатами ChatGPT Dot (`https://chatgpt.com/dots/<id>`):

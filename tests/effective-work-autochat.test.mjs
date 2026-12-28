@@ -130,7 +130,8 @@ test('valid send command waits for actual Send attempt before send_initiated ACK
   t.pollResponse(validCommand());
   assert.equal(t.queue.lastSend.options.source, 'effective-work-autochat');
   assert.equal(t.queue.lastSend.options.allowWhileGenerating, false);
-  assert.equal(t.queue.lastSend.options.timeoutMs, 8000);
+  assert.equal(t.queue.lastSend.options.timeoutMs, 10000);
+  assert.equal(t.queue.lastSend.options.minComposerDwellMs, 2000);
   assert.equal(t.acks().length, 0);
   t.send();
   assert.equal(t.acks().length, 1);

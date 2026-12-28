@@ -528,11 +528,12 @@
         text: value,
         allowWhileGenerating: Boolean(allowWhileGenerating),
         source: source || 'queue',
-        // Opt-in only: quick textbox leaves the text visible in the native
-        // composer for ~1 second before clicking the real Send button.
+        // Opt-in only: quick textbox and AutoChat wake leave inserted text in
+        // the native composer before clicking the real Send button.
         // Old queue, file auto-send and delayed actions continue unchanged.
-        minComposerDwellMs: source === 'manual-persisted'
-          ? Math.min(1500, Math.max(0, Number(minComposerDwellMs) || 0)) : 0,
+        minComposerDwellMs: (source === 'manual-persisted' || source === 'effective-work-autochat')
+          ? Math.min(source === 'effective-work-autochat' ? 5000 : 1500,
+              Math.max(0, Number(minComposerDwellMs) || 0)) : 0,
         deadline: Date.now() + Math.max(1000, Number(timeoutMs) || 7000),
         phase: 'prepare',
         clickedAt: 0,

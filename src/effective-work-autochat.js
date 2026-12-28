@@ -12,8 +12,9 @@
   const COMPLETION_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const COMMAND_ID_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const SEND_SOURCE = 'effective-work-autochat';
-  const SEND_TIMEOUT_MS = 8000;
-  const SAFETY_TIMEOUT_MS = 12000;
+  const SEND_DWELL_MS = 2000;
+  const SEND_TIMEOUT_MS = 10000;
+  const SAFETY_TIMEOUT_MS = 15000;
   const MAX_HANDLED = 100;
 
   function utf8Length(value) {
@@ -202,7 +203,8 @@
         queue.sendNow(itemId, {
           source: SEND_SOURCE,
           allowWhileGenerating: false,
-          timeoutMs: SEND_TIMEOUT_MS
+          timeoutMs: SEND_TIMEOUT_MS,
+          minComposerDwellMs: SEND_DWELL_MS
         });
       } catch (_) {
         clearActiveTimer(item);

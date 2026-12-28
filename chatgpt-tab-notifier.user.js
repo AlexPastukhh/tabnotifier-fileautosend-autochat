@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT — значки вкладок, загрузка файлов и уведомления
 // @namespace    local.chatgpt.tab-notifier
-// @version      5.7.37
+// @version      5.7.38
 // @description  Статусы вкладки + автоотправка файлов + очередь сообщений + отложенная отправка + перетаскиваемые кнопки
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
@@ -27,7 +27,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const SCRIPT_VERSION = '5.7.37';
+  const SCRIPT_VERSION = '5.7.38';
 
   const SETTINGS = Object.freeze({
     desktopNotificationEnabled: true,
@@ -1860,11 +1860,12 @@
         text: value,
         allowWhileGenerating: Boolean(allowWhileGenerating),
         source: source || 'queue',
-        // Opt-in only: quick textbox leaves the text visible in the native
-        // composer for ~1 second before clicking the real Send button.
+        // Opt-in only: quick textbox and AutoChat wake leave inserted text in
+        // the native composer before clicking the real Send button.
         // Old queue, file auto-send and delayed actions continue unchanged.
-        minComposerDwellMs: source === 'manual-persisted'
-          ? Math.min(1500, Math.max(0, Number(minComposerDwellMs) || 0)) : 0,
+        minComposerDwellMs: (source === 'manual-persisted' || source === 'effective-work-autochat')
+          ? Math.min(source === 'effective-work-autochat' ? 5000 : 1500,
+              Math.max(0, Number(minComposerDwellMs) || 0)) : 0,
         deadline: Date.now() + Math.max(1000, Number(timeoutMs) || 7000),
         phase: 'prepare',
         clickedAt: 0,
@@ -4158,8 +4159,9 @@
   const COMPLETION_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const COMMAND_ID_RE = /^[A-Za-z0-9_-]{8,100}$/;
   const SEND_SOURCE = 'effective-work-autochat';
-  const SEND_TIMEOUT_MS = 8000;
-  const SAFETY_TIMEOUT_MS = 12000;
+  const SEND_DWELL_MS = 2000;
+  const SEND_TIMEOUT_MS = 10000;
+  const SAFETY_TIMEOUT_MS = 15000;
   const MAX_HANDLED = 100;
 
   function utf8Length(value) {
@@ -4348,7 +4350,8 @@
         queue.sendNow(itemId, {
           source: SEND_SOURCE,
           allowWhileGenerating: false,
-          timeoutMs: SEND_TIMEOUT_MS
+          timeoutMs: SEND_TIMEOUT_MS,
+          minComposerDwellMs: SEND_DWELL_MS
         });
       } catch (_) {
         clearActiveTimer(item);
