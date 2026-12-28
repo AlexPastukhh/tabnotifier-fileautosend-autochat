@@ -528,11 +528,12 @@
         text: value,
         allowWhileGenerating: Boolean(allowWhileGenerating),
         source: source || 'queue',
-        // Opt-in only: quick textbox leaves the text visible in the native
-        // composer for ~1 second before clicking the real Send button.
+        // Opt-in only: quick textbox and AutoChat wake leave inserted text in
+        // the native composer before clicking the real Send button.
         // Old queue, file auto-send and delayed actions continue unchanged.
-        minComposerDwellMs: source === 'manual-persisted'
-          ? Math.min(1500, Math.max(0, Number(minComposerDwellMs) || 0)) : 0,
+        minComposerDwellMs: (source === 'manual-persisted' || source === 'effective-work-autochat')
+          ? Math.min(source === 'effective-work-autochat' ? 5000 : 1500,
+              Math.max(0, Number(minComposerDwellMs) || 0)) : 0,
         deadline: Date.now() + Math.max(1000, Number(timeoutMs) || 7000),
         phase: 'prepare',
         clickedAt: 0,
@@ -724,6 +725,9 @@
       const item = getItem(id);
       if (!item || (options.source === 'manual-persisted' && pending) ||
           Boolean(item.persistent) !== (options.source === 'manual-persisted')) return false;
+      const requestedTimeoutMs = Number(options.timeoutMs);
+      const autoChatTimeoutMs = Number.isFinite(requestedTimeoutMs) && requestedTimeoutMs > 0
+        ? Math.max(1000, Math.min(60000, Math.round(requestedTimeoutMs))) : 10000;
       return beginSend({
         itemIds: [item.id],
         text: item.text,
@@ -733,7 +737,8 @@
         timeoutMs: options.source === 'manual-persisted' &&
           String(item.text).length >= LARGE_NATIVE_INSERT_THRESHOLD ? 90000 :
           (options.source === 'manual-persisted' && options.minComposerDwellMs > 0
-            ? 6500 : 3500)
+            ? 6500 : (options.source === 'effective-work-autochat'
+              ? autoChatTimeoutMs : 3500))
       });
     }
 

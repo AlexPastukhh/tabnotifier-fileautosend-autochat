@@ -109,6 +109,46 @@ test('quick textbox transfers immediately and clicks the real Send no sooner tha
   assert.equal(f.clicked, 1);
 });
 
+test('AutoChat wake inserts text and waits two seconds before clicking Send', () => {
+  const f = setup();
+  const id = f.queue.add('Check the EW2 inbox for new messages: m-test');
+  assert.ok(id);
+  assert.equal(f.queue.sendNow(id, {
+    source: 'effective-work-autochat', allowWhileGenerating: false,
+    timeoutMs: 10000, minComposerDwellMs: 2000
+  }), false);
+  assert.equal(f.composer.value, 'Check the EW2 inbox for new messages: m-test');
+  assert.equal(f.insertingAt, 1000);
+  assert.equal(f.clicked, 0);
+  f.tick(1999);
+  assert.equal(f.queue.attemptSend(), false);
+  assert.equal(f.clicked, 0);
+  f.tick(1);
+  assert.equal(f.queue.attemptSend(), true);
+  assert.equal(f.clicked, 1);
+  assert.equal(f.clickAt - f.insertingAt, 2000);
+  assert.equal(f.clickBody, 'Check the EW2 inbox for new messages: m-test');
+});
+
+test('AutoChat wake honors configured send timeout and five-second maximum dwell', () => {
+  const f = setup();
+  const id = f.queue.add('Configured wake text');
+  assert.ok(id);
+  assert.equal(f.queue.sendNow(id, {
+    source: 'effective-work-autochat', allowWhileGenerating: false,
+    timeoutMs: 13000, minComposerDwellMs: 5000
+  }), false);
+  assert.equal(f.insertingAt, 1000);
+  assert.equal(f.clicked, 0);
+  f.tick(4999);
+  assert.equal(f.queue.attemptSend(), false);
+  assert.equal(f.clicked, 0);
+  f.tick(1);
+  assert.equal(f.queue.attemptSend(), true);
+  assert.equal(f.clicked, 1);
+  assert.equal(f.clickAt - f.insertingAt, 5000);
+});
+
 test('pre-send durable status transition is not triggered before 1000ms dwell', () => {
   let statusWrites=0;
   const f=setup(1000,{beforeSendClick:()=>{
