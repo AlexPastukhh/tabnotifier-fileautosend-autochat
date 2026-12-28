@@ -143,6 +143,29 @@ test('valid send command waits for actual Send attempt before send_initiated ACK
   assert.equal(t.acks().length, 1);
 });
 
+test('command insert and send delays are configurable and bounded', async () => {
+  const t = setup();
+  t.pollResponse(validCommand({insert_delay_ms: 40, send_delay_ms: 3000}));
+  assert.equal(t.queue.lastSend, undefined);
+  assert.equal(t.acks().length, 0);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.ok(t.queue.lastSend);
+  assert.equal(t.queue.lastSend.options.minComposerDwellMs, 3000);
+  assert.equal(t.queue.lastSend.options.timeoutMs, 11000);
+  assert.equal(t.acks().length, 0);
+
+  const u = setup();
+  u.pollResponse(validCommand({insert_delay_ms: 9999, send_delay_ms: 9999}));
+  assert.equal(u.queue.lastSend, undefined);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(u.queue.lastSend, undefined, 'insert delay is clamped to 5s');
+  const v = setup();
+  v.pollResponse(validCommand({insert_delay_ms: 0, send_delay_ms: 9999}));
+  assert.ok(v.queue.lastSend);
+  assert.equal(v.queue.lastSend.options.minComposerDwellMs, 5000);
+  for (const item of [t, u, v]) item.auto.dispose?.();
+});
+
 test('busy composer, draft, generation and external guards refuse without touching queue', () => {
   for (const make of [
     () => setup({draft: 'чужой черновик'}),

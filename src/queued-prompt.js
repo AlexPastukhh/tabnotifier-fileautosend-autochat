@@ -725,6 +725,9 @@
       const item = getItem(id);
       if (!item || (options.source === 'manual-persisted' && pending) ||
           Boolean(item.persistent) !== (options.source === 'manual-persisted')) return false;
+      const requestedTimeoutMs = Number(options.timeoutMs);
+      const autoChatTimeoutMs = Number.isFinite(requestedTimeoutMs) && requestedTimeoutMs > 0
+        ? Math.max(1000, Math.min(60000, Math.round(requestedTimeoutMs))) : 10000;
       return beginSend({
         itemIds: [item.id],
         text: item.text,
@@ -734,7 +737,8 @@
         timeoutMs: options.source === 'manual-persisted' &&
           String(item.text).length >= LARGE_NATIVE_INSERT_THRESHOLD ? 90000 :
           (options.source === 'manual-persisted' && options.minComposerDwellMs > 0
-            ? 6500 : 3500)
+            ? 6500 : (options.source === 'effective-work-autochat'
+              ? autoChatTimeoutMs : 3500))
       });
     }
 

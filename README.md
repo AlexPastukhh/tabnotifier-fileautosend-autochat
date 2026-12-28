@@ -2,17 +2,19 @@
 
 ## 28.12.2026 — Notifier 5.7.38: AutoChat wake insert→Send dwell (SOURCE READY)
 
-AutoChat wake commands (`effective-work-autochat`) now pass
-`minComposerDwellMs: 2000` to the queue pipeline: the command text is inserted
-into the native composer and Send is clicked only after ~2 seconds, with
-ownership/chat checks revalidated before clicking. The queued-prompt controller
-honors opt-in dwell for `effective-work-autochat` up to 5 seconds (other
-sources unchanged). `SEND_TIMEOUT_MS`/`SAFETY_TIMEOUT_MS` raised to 10000/15000
-to cover insertion + dwell + confirmation.
+AutoChat wake commands (`effective-work-autochat`) now honor configurable
+`insert_delay_ms` (wait before inserting text, 0–5000ms) and `send_delay_ms`
+(wait after insertion before clicking Send, 0–5000ms; default 2000ms). Text is
+inserted into the native composer and Send is clicked only after the configured
+dwell, with chat/ownership/idle checks revalidated before clicking. The
+queued-prompt controller honors opt-in dwell for `effective-work-autochat` up to
+5 seconds and respects the command's send timeout (other sources unchanged).
+`SEND_TIMEOUT_MS`/`SAFETY_TIMEOUT_MS` raised to 10000/15000 plus configured
+delays to cover insertion + dwell + confirmation.
 
 Источник и собранный userscript: 5.7.38, основной и версионный
 `chatgpt-tab-notifier-5.7.38.user.js` совпадают, SHA-256:
-`2b0787cc2ada646a116d81e021d07a9bb85ac05f2fe2e37fa1afcd6c7f763c75`.
+`b7980d1cf50f8618516afd42999710b2ee296cf59d3e29b9f709c8f515f4b10c`.
 Тесты `effective-work-autochat.test.mjs` и `quick-textbox-dwell.test.mjs`
 PASS; `npm run build:check` PASS.
 

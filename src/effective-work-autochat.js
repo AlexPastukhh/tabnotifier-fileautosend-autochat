@@ -103,10 +103,21 @@
     }
 
     function clearActiveTimer(item) {
+      if (item?.startTimer) {
+        try { clearTimeout(item.startTimer); } catch (_) {}
+        item.startTimer = null;
+      }
       if (item?.timer) {
         try { clearTimeout(item.timer); } catch (_) {}
         item.timer = null;
       }
+    }
+
+    function normalizeDelayMs(value, fallback, maxMs) {
+      if (value === undefined || value === null || value === '') return fallback;
+      const number = Number(value);
+      if (!Number.isFinite(number)) return fallback;
+      return Math.max(0, Math.min(maxMs, Math.round(number)));
     }
 
     function hasForeignDraft(context) {
@@ -171,22 +182,15 @@
         refuse(command, reason);
         return;
       }
-      let itemId = null;
-      try {
-        itemId = queue.add(command.text);
-      } catch (_) {
-        itemId = null;
-      }
-      if (!itemId) {
-        refuse(command, 'queue_add_failed');
-        return;
-      }
+      const insertDelayMs = normalizeDelayMs(command.insert_delay_ms, 0, 5000);
+      const sendDelayMs = normalizeDelayMs(command.send_delay_ms, SEND_DWELL_MS, 5000);
       const item = {
         command,
-        itemId,
+        itemId: null,
         acked: false,
         clicked: false,
-        timer: null
+        timer: null,
+        startTimer: null
       };
       active = item;
       item.timer = setTimeout(() => {
@@ -198,19 +202,54 @@
         removeQueueItem(item);
         clearActiveTimer(item);
         active = null;
-      }, SAFETY_TIMEOUT_MS);
-      try {
-        queue.sendNow(itemId, {
-          source: SEND_SOURCE,
-          allowWhileGenerating: false,
-          timeoutMs: SEND_TIMEOUT_MS,
-          minComposerDwellMs: SEND_DWELL_MS
-        });
-      } catch (_) {
-        clearActiveTimer(item);
-        active = null;
-        removeQueueItem(item);
-        ackOnce(item, 'refused', 'send_exception');
+      }, SAFETY_TIMEOUT_MS + insertDelayMs + sendDelayMs);
+      const startQueueSend = () => {
+        if (active !== item) return;
+        item.startTimer = null;
+        if (getConversationId?.() !== snapshot) {
+          if (!item.acked) ackOnce(item, 'refused', 'conversation_changed');
+          clearActiveTimer(item);
+          active = null;
+          return;
+        }
+        const delayedReason = refusalReason(command, snapshot);
+        if (delayedReason) {
+          if (!item.acked) ackOnce(item, 'refused', delayedReason);
+          clearActiveTimer(item);
+          active = null;
+          return;
+        }
+        let itemId = null;
+        try {
+          itemId = queue.add(command.text);
+        } catch (_) {
+          itemId = null;
+        }
+        if (!itemId) {
+          if (!item.acked) ackOnce(item, 'refused', 'queue_add_failed');
+          clearActiveTimer(item);
+          active = null;
+          return;
+        }
+        item.itemId = itemId;
+        try {
+          queue.sendNow(itemId, {
+            source: SEND_SOURCE,
+            allowWhileGenerating: false,
+            timeoutMs: Math.max(SEND_TIMEOUT_MS, 8000 + sendDelayMs),
+            minComposerDwellMs: sendDelayMs
+          });
+        } catch (_) {
+          clearActiveTimer(item);
+          removeQueueItem(item);
+          active = null;
+          ackOnce(item, 'refused', 'send_exception');
+        }
+      };
+      if (insertDelayMs > 0) {
+        item.startTimer = setTimeout(startQueueSend, insertDelayMs);
+      } else {
+        startQueueSend();
       }
     }
 
