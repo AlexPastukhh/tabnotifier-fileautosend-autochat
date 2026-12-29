@@ -1,5 +1,33 @@
 # ChatGPT Tab Notifier / File Auto-Send / Prompt Queue
 
+## 29.12.2026 — Auxiliary web chat bridge 1.0.0 (SOURCE READY)
+
+Отдельный Tampermonkey-скрипт для **auxiliary off-container веб-чатов**
+(`FortisAuxChatBridge`, `@namespace local.fortis.aux-chat-bridge`). Он не
+трогает Tab Notifier: отдельный артефакт, namespace и версия
+(`AUX_SCRIPT_VERSION` 1.0.0, независимо от 5.7.38 нотифайера).
+
+Поток данных (через Dashboard loopback listener `127.0.0.1:18760`,
+`GM_xmlhttpRequest` + `@connect 127.0.0.1`):
+- `GET /api/auxchat/poll` + `GET /api/auxchat/state` — входящие сообщения и
+  события регистрации текущего чата (дедуп по `event_id`);
+- безопасная доставка inbox в композер (проверки: та же конверсация, композер
+  доступен, не генерирует, нет чужого draft, ≤64 KB, insert/send задержки);
+- мониторинг ответа (arm при отправке → генерация → finish по затиханию) и
+  возврат ответа в Docker через `POST /api/auxchat/intake` (стабильный
+  `message_id` `auxreply-<incoming>`, at-most-once, ACK `/api/auxchat/ack`).
+
+Активен только для зарегистрированных aux-чатов (один aux-чат = одна
+вкладка); обычные чаты не трогает (`not-aux`). DOM-адаптер config-driven
+(`AUX_DEFAULT_ADAPTER`, без брендов в коде). `@match`:
+`https://chat.deepseek.com/*` и `https://chatgpt.com/*`.
+
+Сборка: второй артефакт `fortis-aux-chat-bridge.user.js` (`npm run build`);
+существующий `chatgpt-tab-notifier.user.js` остаётся байт-идентичным. Тесты:
+`tests/fortis-aux-bridge.test.mjs` (17 кейсов: дедуп событий, poll
+matched/registered/linked, safe send, handled/uncertain, ACK, ответ → intake
+payload, отсутствие действий для обычных чатов).
+
 ## 28.12.2026 — Notifier 5.7.38: AutoChat wake insert→Send dwell (SOURCE READY)
 
 AutoChat wake commands (`effective-work-autochat`) now honor configurable
