@@ -66,11 +66,18 @@
       const composer = dom.findComposer ? dom.findComposer(doc, adapter) : null;
       const available = Boolean(composer && composer.isConnected !== false && !composer.disabled && !composer.readOnly);
       const existing = composer ? dom.getComposerValue(composer) : '';
+      const existingTrimmed = String(existing || '').trim();
+      const textTrimmed = String(text || '').trim();
       return {
         conversationMatches: Boolean(expectedConversationId) && expectedConversationId === currentConversationId,
         composerAvailable: available,
         sendInProgress: false,
-        hasForeignDraft: available && Boolean(String(existing || '').trim()),
+        // A "foreign" draft is pre-existing composer text that differs from the
+        // message the bridge is about to insert. Once the bridge inserts its own
+        // text the composer value equals `text`, so it is no longer a foreign
+        // draft — the post-insert safety re-check must not false-positive on
+        // 'draft_present' just because the bridge already wrote its message.
+        hasForeignDraft: available && Boolean(existingTrimmed) && existingTrimmed !== textTrimmed,
         generating: Boolean(dom.isGenerating && dom.isGenerating(doc, adapter)),
         text,
         maxBytes
