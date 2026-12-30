@@ -1,11 +1,33 @@
 # ChatGPT Tab Notifier / File Auto-Send / Prompt Queue
 
+## 30.12.2026 — Notifier 5.7.39: AutoChat staged ACK + verify-first (SOURCE READY)
+
+AutoChat ACK now carries optional `stage` and never optimistically sends
+`send_initiated` on the Send click. Safe pre-send refusals use `stage=pre_send`;
+confirmed delivery (`queueResult sent` or post-click verification) uses
+`send_initiated` + `stage=confirmed`; post-click uncertainty (`unconfirmed`
+queue result or safety timeout) is verified first via injected hook / last user
+message match / empty composer + generation-active, then reported as
+`send_initiated confirmed`, safe refused `input_failed pre_send`, or refused
+`send_timeout post_click` (uncertain, no blind resend). Failed queue result
+before click and synchronous `queue.sendNow` exception are safe
+`input_failed pre_send`; ACK payload keeps `command_id`/`conversation_id`/
+`status`/`reason` and only adds valid `^[a-z_]{1,40}$` stage values.
+
+Источник и собранный userscript: 5.7.39, основной и версионный
+`chatgpt-tab-notifier-5.7.39.user.js` совпадают, SHA-256:
+`4ee4f2208cd2646ae53b2fac45f104f6f6ffa38336b45f943f5772a2fe3a185b`.
+`npm test`: 314 PASS / 2 pre-existing FAIL (`textbox-catalog-race.test.mjs`,
+`textbox-helper-prompts.test.mjs` — отсутствует соседний checkout
+`obs-planning-docs`) / 1 SKIP; `npm run build:check` PASS. Реальный
+Edge/Tampermonkey smoke и установка Windows Loader НЕ выполнялись — owner-run.
+
 ## 29.12.2026 — Auxiliary web chat bridge 1.0.0 (SOURCE READY)
 
 Отдельный Tampermonkey-скрипт для **auxiliary off-container веб-чатов**
 (`FortisAuxChatBridge`, `@namespace local.fortis.aux-chat-bridge`). Он не
 трогает Tab Notifier: отдельный артефакт, namespace и версия
-(`AUX_SCRIPT_VERSION` 1.0.0, независимо от 5.7.38 нотифайера).
+(`AUX_SCRIPT_VERSION` 1.0.0, независимо от 5.7.39 нотифайера).
 
 Поток данных (через Dashboard loopback listener `127.0.0.1:18760`,
 `GM_xmlhttpRequest` + `@connect 127.0.0.1`):
