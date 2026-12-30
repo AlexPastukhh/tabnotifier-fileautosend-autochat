@@ -361,3 +361,71 @@ test('startAuxChatBridge passes stored delays to the sender and registers menu c
   assert.ok(menus.includes('Aux: send delay (ms)'));
   rt.stop();
 });
+
+// ---- 9. inserted text is the message body only (no technical metadata) -----
+
+test('runtime inserts only the message body (no chat names, ids, or slot metadata)', async () => {
+  // A realistic inbox row as produced by the backend (auxiliary_inbox_projection):
+  // it carries routing/metadata fields, but only `text` is the message body that
+  // must reach the composer. The bridge must not prepend any of the rest.
+  const message = {
+    message_id: 'm-body-only-1',
+    to: 'c-aux1',
+    to_name: 'Aux Chat One',
+    auxiliary_slot: 'aux/c-aux1',
+    utc: '2026-12-30T12:00:00Z',
+    from: 'c-sender1',
+    from_name: 'Sender Chat',
+    kind: 'request',
+    priority: 'normal',
+    task: 'demo-task',
+    reply_to: '',
+    text: 'Please summarise the quarterly report.',
+    text_chars: 36,
+    preview: 'Please summarise the quarterly report.'
+  };
+
+  // Use the REAL sender (default insertText/clickSend) so we verify the actual
+  // composer write, not a fake. A TEXTAREA composer -> defaultInsertText sets .value.
+  const composer = { tagName: 'TEXTAREA', value: '', dispatchEvent() {} };
+  const sendBtn = { click() { this.clicked = true; } };
+  const doc = {
+    querySelector(sel) {
+      if (sel === '[data-test="composer"]') return composer;
+      if (sel === '[data-test="send"]') return sendBtn;
+      return null;
+    }
+  };
+  const adapter = {
+    composerSelectors: ['[data-test="composer"]'], sendButtonSelectors: ['[data-test="send"]'],
+    assistantMessageSelectors: [], generatingSelectors: []
+  };
+  const sender = send.createAuxChatSender({
+    doc, adapter,
+    setTimeoutImpl: (fn) => { fn(); return 1; }, clearTimeoutImpl: () => {},
+    insertDelayMs: 0, sendDelayMs: 0
+  });
+
+  const d = runtimeDoubles({
+    protocol: {
+      pollOnce: async () => ({ ok: true, matched: true, registered: true, linked: true, chat: { chat_id: 'c-aux1' }, inbox: [message] }),
+      deliverableMessages: (data) => data.inbox, markHandled: () => {},
+      ack: async () => true,
+      getMappingForConversation: () => ({ chat_id: 'c-aux1' }), getDefaultTarget: () => 'c-target1'
+    },
+    sender
+  });
+  const rt = runtime.createAuxChatRuntime(Object.assign({
+    getConversationId: () => 'conv-aux12345', doc, renderStatus: () => {}, pollMs: 5000, tickMs: 500
+  }, d));
+  await rt.tick();
+
+  // The composer must contain exactly the message body — none of the metadata.
+  assert.equal(composer.value, 'Please summarise the quarterly report.');
+  assert.ok(!composer.value.includes('c-aux1'));        // not the aux chat id
+  assert.ok(!composer.value.includes('Aux Chat One'));  // not the chat name
+  assert.ok(!composer.value.includes('aux/c-aux1'));    // not the slot path
+  assert.ok(!composer.value.includes('m-body-only-1')); // not the message id
+  assert.ok(!composer.value.includes('demo-task'));     // not the task slug
+  assert.ok(sendBtn.clicked);                           // and it was sent
+});
