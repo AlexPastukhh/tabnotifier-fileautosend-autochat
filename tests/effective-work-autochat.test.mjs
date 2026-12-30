@@ -25,10 +25,13 @@ function validCommand(overrides = {}) {
 }
 
 function setup({draft = '', busy = false, inserting = false, queued = false,
-  generating = false, can = true, clock = 100000 * 1000, throwOnSend = false} = {}) {
+  generating = false, can = true, clock = 100000 * 1000, throwOnSend = false,
+  verifySend = null, safetyTimeoutMs = null, lastUserMessage = ''} = {}) {
   let currentChat = CHAT;
   let currentDraft = draft;
   let currentClock = clock;
+  let currentGenerating = generating;
+  let currentLastUserMessage = lastUserMessage;
   const calls = [];
   const items = new Map();
   let nextItem = 1;
@@ -57,11 +60,14 @@ function setup({draft = '', busy = false, inserting = false, queued = false,
     queue,
     request: req => calls.push(req),
     getConversationId: () => currentChat,
-    isGenerating: () => generating,
+    isGenerating: () => currentGenerating,
     findComposerContext: () => context,
     canExecute: () => can,
     now: () => currentClock,
-    report: () => {}
+    report: () => {},
+    lastUserMessageText: () => currentLastUserMessage,
+    ...(verifySend ? {verifySend} : {}),
+    ...(safetyTimeoutMs ? {safetyTimeoutMs} : {})
   });
   function pollResponse(command = null, status = 200) {
     assert.equal(auto.check(), true);
@@ -79,6 +85,8 @@ function setup({draft = '', busy = false, inserting = false, queued = false,
     auto, queue, calls, items, pollResponse, send, queueResult,
     setChat: value => { currentChat = value; },
     setDraft: value => { currentDraft = value; },
+    setGenerating: value => { currentGenerating = value; },
+    setLastUserMessage: value => { currentLastUserMessage = value; },
     advance: ms => { currentClock += ms; },
     acks: () => calls.filter(x => x.method === 'POST' && x.url.endsWith('/api/autochat/ack')),
     finished: () => calls.filter(x => x.method === 'POST' && x.url.endsWith('/api/autochat/response-finished')),
@@ -125,7 +133,7 @@ test('poll sends conversation_id and waits at least five seconds between request
   assert.equal(t.polls().length, 2);
 });
 
-test('valid send command waits for actual Send attempt before send_initiated ACK', () => {
+test('no optimistic send_initiated on Send click; confirmed queue result ACKs with stage confirmed', () => {
   const t = setup();
   t.pollResponse(validCommand());
   assert.equal(t.queue.lastSend.options.source, 'effective-work-autochat');
@@ -134,13 +142,14 @@ test('valid send command waits for actual Send attempt before send_initiated ACK
   assert.equal(t.queue.lastSend.options.minComposerDwellMs, 2000);
   assert.equal(t.acks().length, 0);
   t.send();
+  assert.equal(t.acks().length, 0, 'click alone must not optimistically confirm delivery');
+  t.queueResult('sent');
   assert.equal(t.acks().length, 1);
   const ack = JSON.parse(t.acks()[0].data);
   assert.equal(ack.status, 'send_initiated');
   assert.equal(ack.command_id, COMMAND_ID);
   assert.equal(ack.conversation_id, CHAT);
-  t.queueResult('sent');
-  assert.equal(t.acks().length, 1);
+  assert.equal(ack.stage, 'confirmed');
 });
 
 test('command insert and send delays are configurable and bounded', async () => {
@@ -182,6 +191,7 @@ test('busy composer, draft, generation and external guards refuse without touchi
     const ack = JSON.parse(t.acks()[0].data);
     assert.equal(ack.status, 'refused');
     assert.ok(ack.reason);
+    assert.equal(ack.stage, 'pre_send');
   }
 });
 
@@ -189,8 +199,10 @@ test('expired command is refused and never executed', () => {
   const t = setup();
   t.pollResponse(validCommand({expires_at: 99999}));
   assert.equal(t.queue.lastSend, undefined);
-  assert.equal(JSON.parse(t.acks()[0].data).status, 'refused');
-  assert.equal(JSON.parse(t.acks()[0].data).reason, 'expired');
+  const ack = JSON.parse(t.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'expired');
+  assert.equal(ack.stage, 'pre_send');
 });
 
 test('chat switch before poll response refuses the old conversation command', () => {
@@ -220,29 +232,115 @@ test('duplicate network callback and duplicate command id do not execute twice',
   assert.equal(t.auto.getLastStatus(), 'send_initiated');
 });
 
-test('failed queue result is refused and removes the queue item; unconfirmed click is not refused', () => {
+test('failed queue result is safe pre_send refusal; unconfirmed result verifies sent or not_sent', () => {
   const failed = setup();
   failed.pollResponse(validCommand());
   failed.queueResult('failed');
   assert.equal(failed.items.size, 0);
-  assert.equal(JSON.parse(failed.acks()[0].data).status, 'refused');
-  assert.equal(JSON.parse(failed.acks()[0].data).reason, 'send_failed');
+  let ack = JSON.parse(failed.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'input_failed');
+  assert.equal(ack.stage, 'pre_send');
 
-  const unconfirmed = setup();
-  unconfirmed.pollResponse(validCommand({id: 'ew-aaaaaaaaaaaaaaaa'}));
-  unconfirmed.send();
-  unconfirmed.queueResult('unconfirmed');
-  assert.equal(unconfirmed.items.size, 0);
-  assert.equal(JSON.parse(unconfirmed.acks()[0].data).status, 'send_initiated');
-  assert.equal(unconfirmed.acks().length, 1);
+  const confirmed = setup();
+  confirmed.pollResponse(validCommand({id: 'ew-aaaaaaaaaaaaaaaa'}));
+  confirmed.send();
+  confirmed.setGenerating(true);
+  confirmed.queueResult('unconfirmed');
+  assert.equal(confirmed.items.size, 0);
+  assert.equal(confirmed.acks().length, 1);
+  ack = JSON.parse(confirmed.acks()[0].data);
+  assert.equal(ack.status, 'send_initiated');
+  assert.equal(ack.stage, 'confirmed');
+  assert.equal(ack.reason, undefined);
+
+  const notSent = setup();
+  notSent.pollResponse(validCommand({id: 'ew-bbbbbbbbbbbbbbbb'}));
+  notSent.send();
+  notSent.setDraft('продолжи');
+  notSent.queueResult('unconfirmed');
+  ack = JSON.parse(notSent.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'input_failed');
+  assert.equal(ack.stage, 'pre_send');
+
+  const unknown = setup();
+  unknown.pollResponse(validCommand({id: 'ew-cccccccccccccccc'}));
+  unknown.send();
+  unknown.queueResult('unconfirmed');
+  ack = JSON.parse(unknown.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'send_timeout');
+  assert.equal(ack.stage, 'post_click');
+  assert.equal(unknown.acks().length, 1);
 });
 
-test('send exception refuses and cleans up without retrying', () => {
+test('verify-first accepts last user message match and injected verify hook', () => {
+  const byMessage = setup();
+  byMessage.pollResponse(validCommand({id: 'ew-dddddddddddddddd'}));
+  byMessage.send();
+  byMessage.setLastUserMessage('продолжи');
+  byMessage.queueResult('unconfirmed');
+  let ack = JSON.parse(byMessage.acks()[0].data);
+  assert.equal(ack.status, 'send_initiated');
+  assert.equal(ack.stage, 'confirmed');
+
+  const hookSent = setup({verifySend: () => ({status: 'sent'})});
+  hookSent.pollResponse(validCommand({id: 'ew-eeeeeeeeeeeeeeee'}));
+  hookSent.send();
+  hookSent.queueResult('unconfirmed');
+  ack = JSON.parse(hookSent.acks()[0].data);
+  assert.equal(ack.status, 'send_initiated');
+  assert.equal(ack.stage, 'confirmed');
+
+  const hookNotSent = setup({verifySend: () => 'not_sent'});
+  hookNotSent.pollResponse(validCommand({id: 'ew-ffffffffffffffff'}));
+  hookNotSent.send();
+  hookNotSent.queueResult('unconfirmed');
+  ack = JSON.parse(hookNotSent.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'input_failed');
+  assert.equal(ack.stage, 'pre_send');
+});
+
+test('safety timeout verifies clicked command conservatively', async () => {
+  const sent = setup({safetyTimeoutMs: 20});
+  sent.pollResponse(validCommand({id: 'ew-1111111111111111', send_delay_ms: 0}));
+  sent.send();
+  sent.setGenerating(true);
+  await new Promise(resolve => setTimeout(resolve, 70));
+  let ack = JSON.parse(sent.acks()[0].data);
+  assert.equal(ack.status, 'send_initiated');
+  assert.equal(ack.stage, 'confirmed');
+
+  const notSent = setup({safetyTimeoutMs: 20});
+  notSent.pollResponse(validCommand({id: 'ew-2222222222222222', send_delay_ms: 0}));
+  notSent.send();
+  notSent.setDraft('продолжи');
+  await new Promise(resolve => setTimeout(resolve, 70));
+  ack = JSON.parse(notSent.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'input_failed');
+  assert.equal(ack.stage, 'pre_send');
+
+  const unknown = setup({safetyTimeoutMs: 20});
+  unknown.pollResponse(validCommand({id: 'ew-3333333333333333', send_delay_ms: 0}));
+  unknown.send();
+  await new Promise(resolve => setTimeout(resolve, 70));
+  ack = JSON.parse(unknown.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'send_timeout');
+  assert.equal(ack.stage, 'post_click');
+});
+
+test('synchronous send exception before click is safe pre_send refusal', () => {
   const t = setup({throwOnSend: true});
   t.pollResponse(validCommand());
   assert.equal(t.items.size, 0);
-  assert.equal(JSON.parse(t.acks()[0].data).status, 'refused');
-  assert.equal(JSON.parse(t.acks()[0].data).reason, 'send_exception');
+  const ack = JSON.parse(t.acks()[0].data);
+  assert.equal(ack.status, 'refused');
+  assert.equal(ack.reason, 'input_failed');
+  assert.equal(ack.stage, 'pre_send');
 });
 
 test('runtime wires response-finish trigger, conversation id and queue Send attempt hook', () => {

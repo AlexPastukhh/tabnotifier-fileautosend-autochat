@@ -16,6 +16,7 @@
   const SEND_TIMEOUT_MS = 10000;
   const SAFETY_TIMEOUT_MS = 15000;
   const MAX_HANDLED = 100;
+  const STAGE_RE = /^[a-z_]{1,40}$/;
 
   function utf8Length(value) {
     try { return new TextEncoder().encode(value).length; } catch (_) { return value.length; }
@@ -43,7 +44,10 @@
     findComposerContext = deps.findComposerContext,
     canExecute = () => true,
     now = () => Date.now(),
-    report = () => {}
+    report = () => {},
+    verifySend = null,
+    lastUserMessageText = null,
+    safetyTimeoutMs = SAFETY_TIMEOUT_MS
   } = {}) {
     let pollPending = false;
     let lastCheck = -Infinity;
@@ -57,7 +61,7 @@
       try { report(lastStatus); } catch (_) {}
     }
 
-    function ack(command, status, reason = null) {
+    function ack(command, status, reason = null, stage = null) {
       if (!command || typeof command.id !== 'string' || !COMMAND_ID_RE.test(command.id)) return;
       try {
         if (typeof request !== 'function') return;
@@ -69,7 +73,8 @@
             command_id: command.id,
             conversation_id: String(command.conversation_id || ''),
             status,
-            ...(reason ? {reason} : {})
+            ...(reason ? {reason} : {}),
+            ...(typeof stage === 'string' && STAGE_RE.test(stage) ? {stage} : {})
           }),
           timeout: 3000,
           onload() {}, onerror() {}, ontimeout() {}
@@ -77,15 +82,15 @@
       } catch (_) {}
     }
 
-    function ackOnce(item, status, reason = null) {
+    function ackOnce(item, status, reason = null, stage = null) {
       if (!item || item.acked) return;
       item.acked = true;
-      ack(item.command, status, reason);
+      ack(item.command, status, reason, stage);
       reportStatus(status);
     }
 
-    function refuse(command, reason) {
-      ack(command, 'refused', reason);
+    function refuse(command, reason, stage = 'pre_send') {
+      ack(command, 'refused', reason, stage);
       reportStatus('refused');
     }
 
@@ -131,6 +136,63 @@
         ? composer.value
         : (typeof composer.innerText === 'string' ? composer.innerText : composer.textContent);
       return typeof text === 'string' && Boolean(text.trim());
+    }
+
+    function normalizeVerifyText(value) {
+      return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    }
+
+    function readLastUserMessageText() {
+      try {
+        if (typeof lastUserMessageText === 'function') return String(lastUserMessageText() || '');
+        if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+          const nodes = document.querySelectorAll('[data-message-author-role="user"]');
+          const last = nodes && nodes.length ? nodes[nodes.length - 1] : null;
+          if (!last) return '';
+          return typeof last.innerText === 'string' ? last.innerText : String(last.textContent || '');
+        }
+      } catch (_) {}
+      return '';
+    }
+
+    function verifySendOutcome(item) {
+      const command = item?.command || {};
+      const text = typeof command.text === 'string' ? command.text : '';
+      if (typeof verifySend === 'function') {
+        try {
+          const result = verifySend({command, item, text});
+          const status = typeof result === 'string' ? result : result?.status;
+          if (status === 'sent' || status === 'confirmed') return 'sent';
+          if (status === 'not_sent' || status === 'not-sent' || status === 'failed') return 'not_sent';
+          if (status === 'unknown') return 'unknown';
+        } catch (_) {}
+      }
+      const needle = normalizeVerifyText(text);
+      if (needle && normalizeVerifyText(readLastUserMessageText()).includes(needle)) return 'sent';
+      let draft = null;
+      try {
+        draft = typeof queue?.readNativeDraft === 'function' ? queue.readNativeDraft() : null;
+      } catch (_) {
+        draft = null;
+      }
+      const draftText = typeof draft === 'string' ? normalizeVerifyText(draft) : '';
+      if (needle && draftText && draftText.includes(needle)) return 'not_sent';
+      let generating = false;
+      try { generating = Boolean(isGenerating?.()); } catch (_) { generating = false; }
+      if (generating && !draftText) return 'sent';
+      return 'unknown';
+    }
+
+    function ackVerifiedOutcome(item, unknownReason = 'send_timeout') {
+      if (!item || item.acked) return;
+      const outcome = verifySendOutcome(item);
+      if (outcome === 'sent') {
+        ackOnce(item, 'send_initiated', null, 'confirmed');
+      } else if (outcome === 'not_sent') {
+        ackOnce(item, 'refused', 'input_failed', 'pre_send');
+      } else {
+        ackOnce(item, 'refused', unknownReason, 'post_click');
+      }
     }
 
     function refusalReason(command, snapshot) {
@@ -184,6 +246,8 @@
       }
       const insertDelayMs = normalizeDelayMs(command.insert_delay_ms, 0, 5000);
       const sendDelayMs = normalizeDelayMs(command.send_delay_ms, SEND_DWELL_MS, 5000);
+      const effectiveSafetyTimeoutMs = Number.isFinite(Number(safetyTimeoutMs)) && Number(safetyTimeoutMs) > 0
+        ? Number(safetyTimeoutMs) : SAFETY_TIMEOUT_MS;
       const item = {
         command,
         itemId: null,
@@ -196,25 +260,25 @@
       item.timer = setTimeout(() => {
         if (active !== item) return;
         if (!item.acked) {
-          if (item.clicked) ackOnce(item, 'send_initiated');
-          else ackOnce(item, 'refused', 'send_timeout');
+          if (item.clicked) ackVerifiedOutcome(item, 'send_timeout');
+          else ackOnce(item, 'refused', 'input_failed', 'pre_send');
         }
         removeQueueItem(item);
         clearActiveTimer(item);
         active = null;
-      }, SAFETY_TIMEOUT_MS + insertDelayMs + sendDelayMs);
+      }, effectiveSafetyTimeoutMs + insertDelayMs + sendDelayMs);
       const startQueueSend = () => {
         if (active !== item) return;
         item.startTimer = null;
         if (getConversationId?.() !== snapshot) {
-          if (!item.acked) ackOnce(item, 'refused', 'conversation_changed');
+          if (!item.acked) ackOnce(item, 'refused', 'conversation_changed', 'pre_send');
           clearActiveTimer(item);
           active = null;
           return;
         }
         const delayedReason = refusalReason(command, snapshot);
         if (delayedReason) {
-          if (!item.acked) ackOnce(item, 'refused', delayedReason);
+          if (!item.acked) ackOnce(item, 'refused', delayedReason, 'pre_send');
           clearActiveTimer(item);
           active = null;
           return;
@@ -226,7 +290,7 @@
           itemId = null;
         }
         if (!itemId) {
-          if (!item.acked) ackOnce(item, 'refused', 'queue_add_failed');
+          if (!item.acked) ackOnce(item, 'refused', 'queue_add_failed', 'pre_send');
           clearActiveTimer(item);
           active = null;
           return;
@@ -243,7 +307,7 @@
           clearActiveTimer(item);
           removeQueueItem(item);
           active = null;
-          ackOnce(item, 'refused', 'send_exception');
+          ackOnce(item, 'refused', 'input_failed', 'pre_send');
         }
       };
       if (insertDelayMs > 0) {
@@ -260,21 +324,24 @@
     function onSendAttempt(info) {
       if (!active || info?.source !== SEND_SOURCE) return;
       if (!Array.isArray(info.itemIds) || !info.itemIds.includes(active.itemId)) return;
+      // Click observed; never optimistically confirm delivery before queue/verify result.
       active.clicked = true;
-      ackOnce(active, 'send_initiated');
     }
 
     function handleQueueResult(info) {
       if (!active || info?.source !== SEND_SOURCE) return;
       if (!Array.isArray(info.itemIds) || !info.itemIds.includes(active.itemId)) return;
       const item = active;
-      if (info.status === 'failed') {
-        if (!item.acked) ackOnce(item, 'refused', 'send_failed');
-      } else if (!item.acked) {
+      if (info.status === 'sent') {
+        if (!item.acked) ackOnce(item, 'send_initiated', null, 'confirmed');
+      } else if (info.status === 'failed') {
+        if (!item.acked) ackOnce(item, 'refused', 'input_failed', 'pre_send');
+        removeQueueItem(item);
+      } else {
         item.clicked = true;
-        ackOnce(item, 'send_initiated');
+        if (!item.acked) ackVerifiedOutcome(item, 'send_timeout');
+        removeQueueItem(item);
       }
-      if (info.status !== 'sent') removeQueueItem(item);
       clearActiveTimer(item);
       active = null;
     }
