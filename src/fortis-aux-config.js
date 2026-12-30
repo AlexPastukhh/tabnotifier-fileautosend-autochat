@@ -13,6 +13,11 @@
   const AUX_POLL_MS = 5000;             // contract: poll >= 5s
   const AUX_INTAKE_TIMEOUT_MS = 30000;  // docker cp can take seconds
   const AUX_ACK_TIMEOUT_MS = 3000;
+  // Runtime-tunable send delays: configurable via Tampermonkey menu commands
+  // and persisted in GM storage (AUX_STORE_SETTINGS). These are the defaults
+  // used when the owner has not stored a custom value.
+  const AUX_DEFAULT_INSERT_DELAY_MS = 300;
+  const AUX_DEFAULT_SEND_DELAY_MS = 800;
   const AUX_MAX_TEXT_BYTES = 64 * 1024;        // incoming text limit
   const AUX_INTAKE_MAX_TEXT_BYTES = 65536;     // intake v2 text limit (UTF-8)
   const AUX_CLIENT_HEADER = 'auxchat-tampermonkey';
@@ -85,6 +90,8 @@
     AUX_POLL_MS,
     AUX_INTAKE_TIMEOUT_MS,
     AUX_ACK_TIMEOUT_MS,
+    AUX_DEFAULT_INSERT_DELAY_MS,
+    AUX_DEFAULT_SEND_DELAY_MS,
     AUX_MAX_TEXT_BYTES,
     AUX_INTAKE_MAX_TEXT_BYTES,
     AUX_CLIENT_HEADER,

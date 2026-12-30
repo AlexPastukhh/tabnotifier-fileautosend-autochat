@@ -87,6 +87,7 @@ const auxHeader = `// ==UserScript==
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
 // @connect      127.0.0.1
 // ==/UserScript==
 
