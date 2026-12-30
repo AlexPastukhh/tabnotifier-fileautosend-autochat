@@ -10,6 +10,42 @@
 
   const CONVERSATION_RE = deps.AUX_CONVERSATION_RE || /^[A-Za-z0-9~_-]{8,100}$/;
   const ANSWERS_STORE = deps.AUX_STORE_ANSWERS || 'fortis-aux-bridge-answers-v1';
+  const SETTINGS_STORE = deps.AUX_STORE_SETTINGS || 'fortis-aux-bridge-settings-v1';
+  const MAX_DELAY_MS = 5000;
+
+  // Delay settings are runtime-tunable (Tampermonkey menu commands) and persisted
+  // in GM storage, so the owner can adjust the insert/send pauses without editing
+  // source. Pure helpers (getValue/setValue injected); startAuxChatBridge wires
+  // them into the sender and the Tampermonkey menu.
+  function defaultDelaySettings() {
+    return {
+      insertDelayMs: deps.AUX_DEFAULT_INSERT_DELAY_MS || 300,
+      sendDelayMs: deps.AUX_DEFAULT_SEND_DELAY_MS || 800
+    };
+  }
+  function clampDelayMs(value, fallback) {
+    const n = Number(value);
+    if (!isFinite(n) || n < 0) return fallback;
+    return Math.min(Math.round(n), MAX_DELAY_MS);
+  }
+  function readDelaySettings(getValue) {
+    const stored = getValue ? getValue(SETTINGS_STORE) : null;
+    const base = defaultDelaySettings();
+    const s = (stored && typeof stored === 'object') ? stored : {};
+    return {
+      insertDelayMs: clampDelayMs(s.insertDelayMs, base.insertDelayMs),
+      sendDelayMs: clampDelayMs(s.sendDelayMs, base.sendDelayMs)
+    };
+  }
+  function writeDelaySetting(getValue, setValue, key, value) {
+    if (key !== 'insertDelayMs' && key !== 'sendDelayMs') return null;
+    const base = defaultDelaySettings();
+    const v = clampDelayMs(value, base[key]);
+    const next = Object.assign({}, readDelaySettings(getValue));
+    next[key] = v;
+    if (setValue) setValue(SETTINGS_STORE, next);
+    return next;
+  }
 
   // Integration layer: poll the Dashboard aux-chat API, deliver inbox messages
   // through the safe sender, watch the answer lifecycle, and return the answer
@@ -192,7 +228,13 @@
     const report = opts.report || (() => {});
 
     const protocol = deps.createAuxChatProtocol({ request, getValue, setValue, getConversationId, report });
-    const sender = deps.createAuxChatSender({ doc, adapter, report });
+    const delaySettings = readDelaySettings(getValue);
+    const createSender = opts.createSender || deps.createAuxChatSender;
+    const sender = createSender({
+      doc, adapter, report,
+      insertDelayMs: delaySettings.insertDelayMs,
+      sendDelayMs: delaySettings.sendDelayMs
+    });
     const intake = deps.createAuxChatIntake({ request, report });
 
     let statusNode = null;
@@ -213,13 +255,35 @@
       } catch (_) {}
     });
 
-    const runtime = deps.createAuxChatRuntime({
+    const runtime = createAuxChatRuntime({
       protocol, sender, intake, getConversationId, doc, adapter,
       getValue, setValue, report, renderStatus, pollMs: opts.pollMs
     });
+
+    // Tampermonkey menu commands: tune the insert/send delays at runtime. Values
+    // are persisted in GM storage (readDelaySettings/writeDelaySetting) and used
+    // by the sender; a page reload picks up new values for the live sender.
+    const registerMenu = opts.registerMenuCommand === false ? null
+      : (opts.registerMenuCommand || (typeof GM_registerMenuCommand === 'function' ? GM_registerMenuCommand : null));
+    const promptFn = opts.prompt || (typeof prompt === 'function' ? prompt : null);
+    const delayMenu = [
+      ['insertDelayMs', 'Aux: insert delay (ms)', 'Insert delay (ms, 0-5000):'],
+      ['sendDelayMs', 'Aux: send delay (ms)', 'Send delay (ms, 0-5000):']
+    ];
+    if (registerMenu) {
+      for (const [key, label, promptLabel] of delayMenu) {
+        try {
+          registerMenu(label, () => {
+            const raw = promptFn ? promptFn(promptLabel, String(readDelaySettings(getValue)[key])) : null;
+            if (raw !== null && raw !== undefined) writeDelaySetting(getValue, setValue, key, raw);
+          });
+        } catch (_) {}
+      }
+    }
+
     runtime.start();
     return runtime;
   }
 
-  return { createAuxChatRuntime, startAuxChatBridge };
+  return { createAuxChatRuntime, startAuxChatBridge, defaultDelaySettings, readDelaySettings, writeDelaySetting };
 });

@@ -302,3 +302,62 @@ test('aux config exposes expected constants and generic adapter', () => {
   assert.equal(typeof config.extractConversationId, 'function');
   assert.equal(config.extractConversationId('https://chat.deepseek.com/c/abc12345'), 'abc12345');
 });
+
+// ---- 8. delay settings (Tampermonkey menu tunables) ------------------------
+
+test('defaultDelaySettings returns the config defaults', () => {
+  const d = runtime.defaultDelaySettings();
+  assert.equal(d.insertDelayMs, config.AUX_DEFAULT_INSERT_DELAY_MS);
+  assert.equal(d.sendDelayMs, config.AUX_DEFAULT_SEND_DELAY_MS);
+  assert.equal(d.insertDelayMs, 300);
+  assert.equal(d.sendDelayMs, 800);
+});
+
+test('readDelaySettings falls back to defaults and clamps invalid stored values', () => {
+  assert.deepEqual(runtime.readDelaySettings(() => null), { insertDelayMs: 300, sendDelayMs: 800 });
+  assert.deepEqual(runtime.readDelaySettings(() => ({})), { insertDelayMs: 300, sendDelayMs: 800 });
+  // negative -> default; oversized -> clamped to 5000
+  assert.deepEqual(runtime.readDelaySettings(() => ({ insertDelayMs: -5, sendDelayMs: 99999 })),
+    { insertDelayMs: 300, sendDelayMs: 5000 });
+});
+
+test('readDelaySettings reads stored values', () => {
+  const s = runtime.readDelaySettings(() => ({ insertDelayMs: 150, sendDelayMs: 1200 }));
+  assert.equal(s.insertDelayMs, 150);
+  assert.equal(s.sendDelayMs, 1200);
+});
+
+test('writeDelaySetting validates the key, clamps the value, and persists', () => {
+  let saved = null;
+  const setValue = (k, v) => { saved = v; };
+  const getValue = () => null;
+  const r = runtime.writeDelaySetting(getValue, setValue, 'insertDelayMs', 250);
+  assert.deepEqual(r, { insertDelayMs: 250, sendDelayMs: 800 });
+  assert.deepEqual(saved, { insertDelayMs: 250, sendDelayMs: 800 });
+  // unknown key -> null (no write)
+  assert.equal(runtime.writeDelaySetting(getValue, setValue, 'bogus', 100), null);
+  // invalid/negative -> default; oversized -> clamped
+  assert.equal(runtime.writeDelaySetting(getValue, setValue, 'sendDelayMs', -10).sendDelayMs, 800);
+  assert.equal(runtime.writeDelaySetting(getValue, setValue, 'insertDelayMs', 99999).insertDelayMs, 5000);
+});
+
+test('startAuxChatBridge passes stored delays to the sender and registers menu commands', () => {
+  const store = { 'fortis-aux-bridge-settings-v1': { insertDelayMs: 123, sendDelayMs: 456 } };
+  const menus = [];
+  const senderOpts = [];
+  const rt = runtime.startAuxChatBridge({
+    doc: null,
+    request: () => {},
+    getValue: (k) => (k in store ? store[k] : null),
+    setValue: (k, v) => { store[k] = v; },
+    getConversationId: () => 'conv-abc12345',
+    createSender: (opts) => { senderOpts.push(opts); return { send: async () => ({ ok: true, reason: '' }), refusalReason: () => '' }; },
+    registerMenuCommand: (label) => { menus.push(label); }
+  });
+  assert.ok(rt);
+  assert.equal(senderOpts[0].insertDelayMs, 123);
+  assert.equal(senderOpts[0].sendDelayMs, 456);
+  assert.ok(menus.includes('Aux: insert delay (ms)'));
+  assert.ok(menus.includes('Aux: send delay (ms)'));
+  rt.stop();
+});
